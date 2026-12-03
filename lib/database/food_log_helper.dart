@@ -57,10 +57,18 @@ class FoodLogHelper {
   Future<List<Map<String, dynamic>>> getFoodLogsForDate(
     DateTime date,
   ) async {
-    final db = await database;
-
     final start = DateTime(date.year, date.month, date.day);
-    final end = start.add(const Duration(days: 1));
+    final end = DateTime(date.year, date.month, date.day + 1);
+
+    return getFoodLogsForRange(start, end);
+  }
+
+  /// Returns all logs with start <= logged_at < end.
+  Future<List<Map<String, dynamic>>> getFoodLogsForRange(
+    DateTime start,
+    DateTime end,
+  ) async {
+    final db = await database;
 
     return await db.query(
       'food_logs',

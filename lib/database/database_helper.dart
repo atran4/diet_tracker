@@ -43,15 +43,32 @@ class DatabaseHelper {
   Future<List<Map<String, dynamic>>> searchFoods(String query) async {
     final db = await database;
 
-    return await db.query(
-      'food_servings',
-      columns: ['food_code', 'food_name'],
-      distinct: true,
-      where: 'food_name LIKE ?',
-      whereArgs: ['%$query%'],
-      orderBy: 'food_name ASC',
-      limit: 50,
-    );
+    final q = query
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (q.isEmpty) return [];
+
+    final words = q.split(' ');
+    final where = words.map((_) => 'search_name LIKE ?').join(' AND ');
+    final wordArgs = words.map((w) => '% $w%').toList();
+
+    return await db.rawQuery('''
+      SELECT food_code, display_name
+      FROM foods
+      WHERE $where
+      ORDER BY
+        CASE
+          WHEN search_name = ?  THEN 0
+          WHEN search_name LIKE ? THEN 1
+          ELSE 2
+        END,
+        is_generic DESC,
+        name_len ASC,
+        display_name ASC
+      LIMIT 50
+    ''', [...wordArgs, ' $q', ' $q%']);
   }
 
   // Retrieve serving options

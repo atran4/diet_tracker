@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'database/food_log_helper.dart';
 import 'screens/nutrition_screen.dart';
+import 'screens/insights_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,6 +55,9 @@ class _MainNavigationState extends State<MainNavigation> {
   final GlobalKey<NutritionScreenState> _nutritionKey =
       GlobalKey<NutritionScreenState>();
 
+  final GlobalKey<InsightsScreenState> _insightsKey =
+    GlobalKey<InsightsScreenState>();
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -70,7 +74,7 @@ class _MainNavigationState extends State<MainNavigation> {
           ),
           const FoodLogScreen(),
           NutritionScreen(key: _nutritionKey),
-          const InsightsScreen(),
+          InsightsScreen(key: _insightsKey),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -86,6 +90,10 @@ class _MainNavigationState extends State<MainNavigation> {
 
           if (index == 2) {
             _nutritionKey.currentState?.refreshNutrition();
+          }
+
+          if (index == 3) {
+            _insightsKey.currentState?.refreshInsights();
           }
         },
         destinations: const [
@@ -471,22 +479,6 @@ class NutrientCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-
-// INSIGHTS
-
-class InsightsScreen extends StatelessWidget {
-  const InsightsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const PlaceholderScreen(
-      title: 'Health Insights',
-      subtitle: 'Understand patterns in your dietary habits.',
-      icon: Icons.insights,
     );
   }
 }

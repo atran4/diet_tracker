@@ -20,10 +20,16 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   List<Map<String, dynamic>> _foods = [];
   bool _isLoading = false;
 
+  // Used to ignore results from older searches that finish late.
+  int _searchId = 0;
+
   Future<void> _searchFoods(String query) async {
+    final currentId = ++_searchId;
+
     if (query.trim().isEmpty) {
       setState(() {
         _foods = [];
+        _isLoading = false;
       });
       return;
     }
@@ -33,17 +39,16 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     });
 
     try {
-      final results =
-          await DatabaseHelper.instance.searchFoods(query);
+      final results = await DatabaseHelper.instance.searchFoods(query);
 
-      if (!mounted) return;
+      if (!mounted || currentId != _searchId) return;
 
       setState(() {
         _foods = results;
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || currentId != _searchId) return;
 
       setState(() {
         _isLoading = false;
@@ -85,34 +90,35 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
 
             const SizedBox(height: 16),
 
-            if (_isLoading)
-              const CircularProgressIndicator()
-            else
-              Expanded(
-                child: ListView.builder(
-                  itemCount: _foods.length,
-                  itemBuilder: (context, index) {
-                    final food = _foods[index];
-                    return ListTile(
-                      title: Text(food['food_name'].toString()),
-                      subtitle: const Text('Choose a serving size'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => FoodDetailScreen(
-                              foodCode: food['food_code'] as int,
-                              foodName: food['food_name'].toString(),
-                              selectedDate: widget.selectedDate,
-                            ),
-                          ),
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView.builder(
+                      itemCount: _foods.length,
+                      itemBuilder: (context, index) {
+                        final food = _foods[index];
+                        final name = food['display_name'].toString();
+
+                        return ListTile(
+                          title: Text(name),
+                          subtitle: const Text('Choose a serving size'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => FoodDetailScreen(
+                                  foodCode: food['food_code'] as int,
+                                  foodName: name,
+                                  selectedDate: widget.selectedDate,
+                                ),
+                              ),
+                            );
+                          },
                         );
                       },
-                    );
-                  },
-                ),
-              ),
+                    ),
+            ),
           ],
         ),
       ),
