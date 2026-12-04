@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../database/food_log_helper.dart';
 import '../models/risk_result.dart';
+import '../models/user_profile.dart';
+import '../services/profile_service.dart';
 import '../services/risk_service.dart';
+import 'profile_screen.dart';
 
 const Color _brandGreen = Color(0xFF388E75);
 
@@ -84,6 +87,8 @@ class InsightsScreenState extends State<InsightsScreen> {
   /// null = real data, otherwise 'higher', 'mixed' or 'lower'.
   String? _demoScenario;
 
+  UserProfile? _profile;
+
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -111,6 +116,8 @@ class InsightsScreenState extends State<InsightsScreen> {
     });
 
     try {
+      _profile = await ProfileService.load();
+
       // Sample-data preview: skip the database entirely.
       if (_demoScenario != null) {
         final sample = _sampleAverages(_demoScenario!);
@@ -118,6 +125,11 @@ class InsightsScreenState extends State<InsightsScreen> {
 
         final results = await _service.assess(
           RiskInput(
+            age: _profile?.age,
+            sex: _profile?.sex,
+            heightCm: _profile?.heightCm,
+            weightKg: _profile?.weightKg,
+            activityLevel: _profile?.activityLevel,
             averages: sample,
             daysLogged: sampleDays,
             windowDays: _windowDays,
@@ -173,12 +185,11 @@ class InsightsScreenState extends State<InsightsScreen> {
       if (daysLogged >= _minDaysForInsights) {
         results = await _service.assess(
           RiskInput(
-            // TODO: fill these in from a profile screen.
-            age: null,
-            sex: null,
-            heightCm: null,
-            weightKg: null,
-            activityLevel: null,
+            age: _profile?.age,
+            sex: _profile?.sex,
+            heightCm: _profile?.heightCm,
+            weightKg: _profile?.weightKg,
+            activityLevel: _profile?.activityLevel,
             averages: averages,
             daysLogged: daysLogged,
             windowDays: _windowDays,
@@ -260,6 +271,13 @@ class InsightsScreenState extends State<InsightsScreen> {
           'Health Insights',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.person_outline),
+            tooltip: 'Your profile',
+            onPressed: _openProfile,
+          ),
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -293,6 +311,11 @@ class InsightsScreenState extends State<InsightsScreen> {
                       ],
 
                       const SizedBox(height: 20),
+
+                      if (_profile == null) ...[
+                        _buildProfilePrompt(),
+                        const SizedBox(height: 16),
+                      ],
 
                       _buildPatternSummary(),
 
@@ -343,6 +366,55 @@ class InsightsScreenState extends State<InsightsScreen> {
             },
           ),
       ],
+    );
+  }
+
+  Future<void> _openProfile() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (context) => const ProfileScreen()),
+    );
+
+    if (saved == true) {
+      _loadInsights();
+    }
+  }
+
+  Widget _buildProfilePrompt() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF5F0),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.person_outline, color: _brandGreen, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Set up your profile',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Age, height and weight help personalize your insights.',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _openProfile,
+            child: const Text('Set up'),
+          ),
+        ],
+      ),
     );
   }
 

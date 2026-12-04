@@ -44,7 +44,15 @@ class RiskInput {
     required this.windowDays,
   });
 
+  /// Computed from height and weight when both are available.
+  double? get bmi {
+    if (heightCm == null || weightKg == null || heightCm! <= 0) return null;
+    final meters = heightCm! / 100;
+    return weightKg! / (meters * meters);
+  }
+
   Map<String, dynamic> toJson() => {
+        'bmi': bmi,
         'age': age,
         'sex': sex,
         'height_cm': heightCm,
