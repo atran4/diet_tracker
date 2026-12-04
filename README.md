@@ -1,4 +1,5 @@
 # Diet Tracker
+# Created with the assistance of generative AI
 
 A Flutter app for logging food and seeing how your eating **patterns over time** compare with dietary patterns that national health data associates with type 2 diabetes and heart disease.
 
@@ -15,7 +16,7 @@ A Flutter app for logging food and seeing how your eating **patterns over time**
 | **Home** | Today's calories and nutrients at a glance. Profile icon in the top right. |
 | **Food Log** | Search foods, choose a serving size, log them by date. |
 | **Nutrition** | Daily targets with progress bars, calorie breakdown, weekly trend charts, 7-day averages. |
-| **Insights** | Pattern summary and risk cards from a model. Currently uses placeholder rules (see [Plugging in the model](#plugging-in-the-model)). |
+| **Insights** | Pattern summary and risk cards from the NHANES model (see [The risk model](#the-risk-model)). |
 
 Food data comes from the USDA **FNDDS 2021-2023** (Food and Nutrient Database for Dietary Studies). Logs and profile data are stored locally on the device.
 
@@ -68,7 +69,7 @@ You should see `sqflite_sw.js` and `sqlite3.wasm` appear in `web/`. If they are 
 
 The app reads a prebuilt SQLite file from `assets/database/`. Check that:
 
-1. The file exists at `assets/database/food_database_v2.db` (or whatever name the project currently uses).
+1. The file exists at `assets/database/food_database.db`.
 2. `pubspec.yaml` lists the assets folder:
 
    ```yaml
@@ -80,9 +81,9 @@ The app reads a prebuilt SQLite file from `assets/database/`. Check that:
 3. The filename matches in **both** places inside `lib/database/database_helper.dart`:
 
    ```dart
-   final path = join(databasePath, 'food_database_v2.db');
+   final path = join(databasePath, 'food_database.db');
    ...
-   'assets/database/food_database_v2.db'
+   'assets/database/food_database.db'
    ```
 
 If the file is missing or you need to change the data, rebuild it using the next section.
@@ -170,7 +171,8 @@ lib/
 │   ├── risk_result.dart           # RiskInput / RiskResult: the contract with the model
 │   └── user_profile.dart          # Age, sex, height, weight, activity (metric storage)
 ├── services/
-│   ├── risk_service.dart          # RiskService interface + placeholder MockRiskService
+│   ├── risk_service.dart          # RiskService interface + MockRiskService (threshold rules)
+│   ├── nhanes_risk_service.dart   # The real model: scores against NHANES coefficients
 │   └── profile_service.dart       # Saves/loads the profile on the device
 └── screens/
     ├── add_food_screen.dart
@@ -183,9 +185,10 @@ lib/
 
 ---
 
-## Plugging in the model
+## The risk model
 
-The Insights screen only talks to the `RiskService` interface in `lib/services/risk_service.dart`:
+The Insights screen talks only to the `RiskService` interface in
+`lib/services/risk_service.dart`:
 
 ```dart
 abstract class RiskService {
@@ -193,17 +196,49 @@ abstract class RiskService {
 }
 ```
 
-Today it uses `MockRiskService`, which is simple threshold rules so the UI has something to show. **It is not a statistical model.**
+`NhanesRiskService` is the real implementation and the default. It reads
+`assets/model/risk_model.json` and scores the user's averages against
+logistic regressions fitted on NHANES 2017-2018. `MockRiskService` is still
+there as simple threshold rules; pass it in to compare:
 
-To use the real model:
+```dart
+InsightsScreen(key: _insightsKey, service: MockRiskService())
+```
 
-1. Create a class that implements `RiskService` (for example by applying exported coefficients, or by calling an API with `input.toJson()`).
-2. Return a list of `RiskResult` objects, one per condition. `RiskResult.fromJson` exists if the model returns JSON.
-3. Pass it in from `main.dart`:
+### Rebuilding the model
 
-   ```dart
-   InsightsScreen(key: _insightsKey, service: ModelRiskService())
-   ```
+`scripts/build_risk_model.py` fits the regressions and writes the JSON. It
+downloads the NHANES files it needs, but the USDA added-sugars file has to
+be fetched by hand from the
+[FPED download page](https://www.ars.usda.gov/northeast-area/beltsville-md-bhnrc/beltsville-human-nutrition-research-center/food-surveys-research-group/docs/fped-databases/)
+and saved as `food_data/fped_dr1tot_1718.sas7bdat`.
+
+```
+pip install pandas numpy statsmodels
+python scripts/build_risk_model.py
+```
+
+### What the model does and does not do
+
+Two outcomes are fitted, both among adults never diagnosed with the
+condition: blood sugar in the prediabetic range (HbA1c 5.7% or higher) and
+elevated blood pressure (130/80 or higher).
+
+The shipped fit adjusts for age, calories and sex but **not** BMI. Weight
+gain is one of the ways diet leads to these conditions, so adjusting for it
+hides part of what we are trying to show. Both fits are in the JSON, under
+`outcomes` and `bmi_adjusted`.
+
+The screen does not show a probability. Age swamps every nutrient in this
+model, so a raw probability would mostly tell the user how old they are.
+What it shows is how far the eating pattern moves the odds compared with an
+average US adult diet.
+
+A nutrient is only named as a driver when its coefficient reaches p < 0.05.
+That leaves added sugar and sodium for prediabetes and sodium for blood
+pressure. Saturated fat and fiber are not significant here, and fiber's
+coefficient for prediabetes points the opposite way to the known biology,
+which is what an underpowered estimate looks like.
 
 **What the model receives (`RiskInput`):**
 
@@ -218,7 +253,26 @@ To use the real model:
 
 Profile fields are `null` if the user hasn't set up a profile yet.
 
-**What it returns (`RiskResult`):** `condition`, `title`, `level` (`lower`, `moderate`, `higher`), `drivers`, `message` and an optional `suggestion`. Use "associated with" wording, not diagnosis or probability.
+**What it returns (`RiskResult`):** `condition`, `title`, `level` (`lower`,
+`moderate`, `higher`), `drivers`, `message` and an optional `suggestion`.
+Use "associated with" wording, not diagnosis or probability.
+
+---
+
+## Tests
+
+```
+flutter test
+```
+
+`test/nhanes_risk_service_test.dart` covers the model scoring on its own.
+`test/insights_flow_test.dart` drives the real Insights screen against a
+real SQLite database, so it covers food logs through aggregation and the
+model to the rendered cards.
+
+Database work in widget tests has to go through `tester.runAsync()`. The
+fake clock `testWidgets` uses never completes real file I/O, so a plain
+`await` on a query hangs until the test times out.
 
 ### Before the final demo
 
@@ -237,8 +291,9 @@ The app is using an old copy of the database. Rename the asset (new `_vN` name, 
 **Food names show as "null"**
 The search results use `display_name`, not `food_name`. Make sure `add_food_screen.dart` is the latest version.
 
-**The Insights tab still shows the old placeholder text**
-`main.dart` still has its own `InsightsScreen` class at the bottom. Delete it so the one imported from `screens/insights_screen.dart` is used.
+**Insights says "Unable to load insights"**
+The model asset is missing. Run `python scripts/build_risk_model.py` to
+write `assets/model/risk_model.json`, then restart.
 
 **Food log is empty after restarting**
 Chrome treats each port as a separate site. Run with `--web-port 5000` every time.
@@ -248,6 +303,8 @@ The first launch copies the database into the browser's storage. Give it a few s
 
 **Python scripts can't find the Excel or CSV files**
 Run them from the project root and check the filenames in `food_data/` match exactly.
+The `.csv` files are intermediate build products and are not in git; rebuild
+them with the scripts above.
 
 ---
 

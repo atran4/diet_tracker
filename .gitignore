@@ -46,3 +46,23 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# NHANES and FPED source files, re-downloaded by scripts/build_risk_model.py
+food_data/*.xpt
+food_data/*.sas7bdat
+
+# Intermediate food data. The USDA .xlsx files are the source; the scripts
+# in scripts/ rebuild these and assets/database/food_database.db from them.
+food_data/*.csv
+food_data/*.db
+
+# The app runs on the web for now. These are generated scaffolding, so
+# bring one back with, for example, flutter create --platforms=android .
+/android/
+/ios/
+/windows/
+/linux/
+/macos/
+
+# Gradle output
+android/build/

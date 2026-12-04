@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../database/food_log_helper.dart';
 import '../models/risk_result.dart';
 import '../models/user_profile.dart';
+import '../services/nhanes_risk_service.dart';
 import '../services/profile_service.dart';
 import '../services/risk_service.dart';
 import 'profile_screen.dart';
@@ -69,7 +70,8 @@ const List<String> _nutrientKeys = [
 ];
 
 class InsightsScreen extends StatefulWidget {
-  /// Pass a real model here. Defaults to the placeholder rules.
+  /// Defaults to the NHANES model. Pass MockRiskService() to fall back to
+  /// the threshold rules.
   final RiskService? service;
 
   const InsightsScreen({super.key, this.service});
@@ -79,7 +81,7 @@ class InsightsScreen extends StatefulWidget {
 }
 
 class InsightsScreenState extends State<InsightsScreen> {
-  late final RiskService _service = widget.service ?? MockRiskService();
+  late final RiskService _service = widget.service ?? NhanesRiskService();
 
   int _windowDays = 14;
   int _loadId = 0;

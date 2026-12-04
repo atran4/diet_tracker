@@ -1,6 +1,7 @@
 /// Data classes shared between the Insights screen and the risk model.
 /// This file is the contract: if these shapes stay the same, the model
 /// can be swapped in without touching the UI.
+library;
 
 enum RiskLevel { lower, moderate, higher }
 
